@@ -1,6 +1,6 @@
 # Shopping Cart API
 
-A Java / Spring Boot application that models a shopping cart and emits events for downstream services (for example payment processing and analytics). It was built for the Trackunit 90-minute technical assessment.
+A Java / Spring Boot application that models a shopping cart and emits events for downstream services (for example payment processing and analytics). 
 
 | Requirement | How it is addressed |
 |---|---|
