@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shopping Cart API</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="page-header">
+    <div class="container header-inner">
+      <div>
+        <h1>Shopping Cart API</h1>
+        <p class="subtitle">Cart Management and Event Monitoring</p>
+      </div>
+      <button type="button" id="refresh-button" class="button button-secondary">Refresh</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+    <section class="summary" aria-label="Cart summary">
+      <div class="card stat">
+        <span class="stat-label">Unique products</span>
+        <span class="stat-value" id="stat-products">–</span>
+      </div>
+      <div class="card stat">
+        <span class="stat-label">Total quantity</span>
+        <span class="stat-value" id="stat-quantity">–</span>
+      </div>
+      <div class="card stat">
+        <span class="stat-label">Cart value (CAD)</span>
+        <span class="stat-value" id="stat-value">–</span>
+      </div>
+      <div class="card stat">
+        <span class="stat-label">Events retrieved</span>
+        <span class="stat-value" id="stat-events">–</span>
+      </div>
+    </section>
+
+    <div class="layout">
+      <section class="card" aria-labelledby="add-heading">
+        <h2 id="add-heading">Add product</h2>
+        <form id="add-form" class="form">
+          <div class="field">
+            <label for="productId">Product ID</label>
+            <input id="productId" name="productId" type="text" required maxlength="100"
+                   placeholder="e.g. SKU-1001" autocomplete="off">
+            <p class="field-error" data-error-for="productId"></p>
+          </div>
+          <div class="field">
+            <label for="name">Product name</label>
+            <input id="name" name="name" type="text" required maxlength="255"
+                   placeholder="e.g. Coffee mug" autocomplete="off">
+            <p class="field-error" data-error-for="name"></p>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="price">Unit price (CAD)</label>
+              <input id="price" name="price" type="number" required min="0" step="0.01"
+                     placeholder="0.00" inputmode="decimal">
+              <p class="field-error" data-error-for="price"></p>
+            </div>
+            <div class="field">
+              <label for="quantity">Quantity</label>
+              <input id="quantity" name="quantity" type="number" required min="1" max="2147483647"
+                     step="1" value="1" inputmode="numeric">
+              <p class="field-error" data-error-for="quantity"></p>
+            </div>
+          </div>
+          <button type="submit" id="add-button" class="button button-primary">Add to Cart</button>
+        </form>
+      </section>
+
+      <section class="card" aria-labelledby="cart-heading">
+        <h2 id="cart-heading">Shopping cart</h2>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th scope="col">Product ID</th>
+                <th scope="col">Product name</th>
+                <th scope="col" class="num">Quantity</th>
+                <th scope="col" class="num">Unit price</th>
+                <th scope="col" class="num">Subtotal</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="cart-body">
+              <tr><td colspan="6" class="placeholder">Loading cart…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="cart-total">
+          <span>Cart total</span>
+          <strong id="cart-total">–</strong>
+        </div>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="events-heading">
+      <div class="section-header">
+        <h2 id="events-heading">Event activity</h2>
+        <span class="muted">Newest first · <code>GET /api/events</code></span>
+      </div>
+      <p class="explainer">
+        Every cart change is saved together with its event in a single database transaction, so an event exists
+        if and only if the change was committed. Downstream consumers such as payment and analytics read these
+        events through a polling API: each consumer remembers the last event ID it processed and asks for
+        newer events with <code>afterId</code>. Reading never removes events. This page reads the feed the same way.
+      </p>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col" class="num">ID</th>
+              <th scope="col">Type</th>
+              <th scope="col">Product ID</th>
+              <th scope="col" class="num">Change</th>
+              <th scope="col" class="num">New qty</th>
+              <th scope="col" class="num">Unit price</th>
+              <th scope="col">Occurred at</th>
+              <th scope="col" class="num">Schema</th>
+            </tr>
+          </thead>
+          <tbody id="events-body">
+            <tr><td colspan="8" class="placeholder">Loading events…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

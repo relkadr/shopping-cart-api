@@ -1,17 +1,16 @@
 # AI Usage
 
-This document records how I used AI tools for the Trackunit 90-minute technical assessment: a Java shopping cart API that emits events for downstream services. It covers what the tools recommended, what I accepted, modified, rejected or deferred, and why. It also distinguishes the work Claude Code performed from the work I performed myself.
+This document records how I used AI tools for the Trackunit 90-minute technical assessment: a Java shopping cart API that emits events for downstream services. It covers what the tools recommended, what I accepted, modified, rejected or deferred, and why. It distinguishes the work Claude Code performed from the work I performed and verified myself.
 
-It will be updated after each implementation stage.
-
-**Current stage:** the backend is implemented. Claude Code built the data layer, business logic, REST API, transactional event publishing and event feed, and its automated tests pass. **I have not yet verified the backend independently.** The frontend is not yet implemented.
+See [README.md](README.md) for the design itself.
 
 | Stage | Status |
 |---|---|
-| 1. Architecture review | Done. I proposed the architecture; Claude Code reviewed it; I made the final decisions. |
-| 2. Data layer | Implemented and tested by Claude Code. I reviewed and accepted it. |
-| 3. Business logic, REST API, transactional events, concurrency control | Implemented and tested by Claude Code. I reviewed the implementation summary and this document and accepted all nine implementation decisions Claude Code proposed. **My own independent verification is pending.** |
-| 4. Frontend (HTML, CSS, vanilla JavaScript) | Not started. |
+| 1. Architecture review | Done. I proposed the architecture, Claude Code reviewed it, and I made the final decisions. |
+| 2. Data layer | Implemented and tested by Claude Code. Reviewed and accepted by me. |
+| 3. Business logic, REST API, transactional events, concurrency control | Implemented and tested by Claude Code. Decisions accepted and backend independently verified by me. |
+| 4. Frontend (HTML, CSS, vanilla JavaScript) | Implemented and checked by Claude Code. Decisions accepted and checked in a browser by me. |
+| 5. Documentation and final repository review | README and final review by Claude Code; `./mvnw clean verify` run by Claude Code. Final review of the documentation by me. |
 
 ---
 
@@ -20,9 +19,7 @@ It will be updated after each implementation stage.
 | Tool | What I used it for |
 |---|---|
 | **ChatGPT** | Analysing the requirements, planning the architecture, explaining technical concepts, evaluating alternatives and reviewing implementation summaries. |
-| **Claude Code** (in the terminal, working directly in this repository) | Reviewing the architecture, implementation, debugging and automated testing. |
-
----
+| **Claude Code** (in the terminal, working directly in this repository) | Reviewing the architecture, implementation, debugging, automated testing and documentation. |
 
 ## Who Did What
 
@@ -30,158 +27,142 @@ It will be updated after each implementation stage.
 |---|---|
 | Analysing the requirements; proposing the initial architecture and business rules | Me (with ChatGPT) |
 | Critical review of the proposed architecture | Claude Code |
-| Accepting, modifying, rejecting or deferring each recommendation | Me |
-| Writing the specification for each implementation stage (endpoints, status codes, validation, event semantics, locking approach) | Me |
-| Writing the application code and the automated tests | Claude Code |
-| Running `./mvnw test`, the manual restart check and the lock-removal check of the concurrency test | Claude Code |
-| Spotting and fixing implementation issues (e.g. the Hibernate enum mapping) | Claude Code |
-| Reviewing implementation summaries and this document; accepting implementation decisions | Me |
-| Independent verification of the backend | Me (**pending**) |
-
----
+| Accepting, modifying, rejecting or deferring each recommendation and implementation decision | Me |
+| Writing the specification for each stage (endpoints, status codes, validation, event semantics, locking approach, frontend contents) | Me |
+| Writing the application code, the frontend, the automated tests and the README | Claude Code |
+| Running the automated tests, the restart check, the lock-removal check, the scripted frontend checks and `./mvnw clean verify` | Claude Code |
+| Finding and fixing implementation issues (see Debugging findings) | Claude Code |
+| Independent verification: `./mvnw test`, Postman API checks, browser check of the dashboard | Me |
 
 ## Development Approach
 
-- **I designed first and asked for criticism second.** I wrote my own proposed architecture and business rules, then asked Claude Code to review it critically and not simply agree with it.
-- **I decided explicitly.** I sorted every architectural recommendation into Accepted, Modified, Rejected or Deferred before any code was written.
-- **I built in small steps.** I asked for one layer at a time and told Claude Code not to go beyond it: the data layer first, then business logic, API and events. The frontend waits until I have verified the backend.
-- **I gave precise specifications.** For each stage I set exact contracts: status codes, validation rules, event field semantics, and the locking approach.
-- **I reviewed before moving on.** Claude Code created and edited files and ran commands in my repository. At each stage I reviewed its summary and the decisions it made before authorizing the next stage.
-- **Test results are recorded from actual runs.** So far, Claude Code has run all the tests, and the results below come from its output. I record them as Claude Code's results, not as my own verification.
-- **The constraints decided.** I judged recommendations against the stated requirements and the 90-minute time limit. Ideas that were valid but out of scope were deferred, not implemented.
+- **I designed first and asked for criticism second.** I wrote my own architecture and business rules, then asked Claude Code to review them critically rather than agree.
+- **I decided explicitly.** Every recommendation was accepted, modified, rejected or deferred before code was written.
+- **I built in small steps.** One stage at a time: data layer, then business logic, API and events, then frontend, then documentation. I told Claude Code not to go beyond the current stage, and I reviewed each stage before authorizing the next.
+- **I gave precise specifications.** Exact status codes, validation rules, event field semantics and the locking approach.
+- **I kept verification honest.** Checks performed by Claude Code are recorded separately from checks I performed myself.
+- **The constraints decided.** Ideas that were valid but out of scope for a 90-minute assessment were deferred, not implemented.
 
 ---
 
 ## Architecture Decision Log
 
-The recommendations come from Claude Code's architecture review unless marked as my own proposal. "Status" separates what is already in the code from what is only planned. Any test mentioned was written and run by Claude Code.
+The recommendations come from Claude Code's architecture review unless marked as my own proposal.
 
-| # | Recommendation / topic | Decision | Reasoning | Status |
-|---|---|---|---|---|
-| 1 | Persist data in a **file-based H2** database instead of an external database server. *(My proposal; Claude Code agreed, noting that H2 defaults to in-memory unless a file URL is configured.)* | Accepted | Satisfies "persist the data" with no infrastructure, and the application runs with a single command. | Implemented; Claude Code confirmed data survives a restart |
-| 2 | **Avoid Docker, Kafka and RabbitMQ.** *(My proposal; Claude Code agreed for this scope and named Kafka/CDC as the production path.)* | Accepted | Keeps the solution easy to run locally and focused on the requirements. Broker-based delivery is something to discuss in the interview, not something to build. | Applied (no such dependencies) |
-| 3 | **Save each cart change and its event in the same database transaction**, and expose a polling API (`GET /api/events?afterId=`) for downstream consumers. *(My proposal; Claude Code confirmed this avoids the dual-write problem and lets each consumer track its own position.)* | Modified | Claude Code called this a "transactional outbox". I describe it as a **durable transactional event feed**, because there is no relay or broker, so it is not a complete outbox. | Implemented; rollback covered by tests |
-| 4 | **Serialize cart writes.** Claude Code pointed out that auto-increment IDs are assigned at insert, not at commit. Under concurrent writes, a consumer polling with `afterId` could skip an event (a cursor gap), and concurrent quantity updates could be lost. It suggested a pessimistic row lock or optimistic `@Version` with retry. | Modified | I accepted the problem but chose a simpler fix: a single-instance Java lock around `TransactionTemplate`, covering the whole transaction **including commit or rollback**. This is enough for one instance; I know it does not work across multiple instances. | Implemented; covered by a concurrency test |
-| 5 | Give each event a **UUID** that consumers can use to deduplicate. | Modified | The persistent numeric event ID is already unique and ordered, so it serves as both the cursor and the deduplication key. A second identifier adds no value at this scale. | Implemented (numeric ID) |
-| 6 | Store the event payload as a **JSON column**. | Rejected | I use **typed columns** instead. They are easier to query, validated by the database, and fit a small fixed set of event types. | Implemented (typed columns) |
-| 7 | Include **`newQuantity`, `unitPrice` and `schemaVersion`** in events, alongside a signed quantity change. | Accepted | Consumers can act on an event without rebuilding cart state, and `schemaVersion` allows the event format to change later. | Implemented |
-| 8 | **Paginate the events feed** with `afterId` and `limit` (default 100, maximum 1000). | Accepted | Responses stay bounded however much history accumulates. | Implemented; invalid values return 400 |
-| 9 | Add **stub payment and analytics consumers** with an after-commit relay to show push-style delivery. | Deferred | Not required within the time limit. The polling feed already lets any number of consumers read events independently. | Not implemented |
-| 10 | Use **`ProblemDetail`** (RFC 9457) for API errors, and return DTO records instead of JPA entities. | Accepted | A standard error format, and entities stay out of the API contract. | Implemented |
-| 11 | Keep the **frontend minimal and optional**, built last. | Accepted | It demonstrates the API and real backend events, but it is not a requirement, so it comes after the backend is complete and verified. | Planned |
-
-### Related business-rule decisions
-
-| Recommendation / topic | Decision | Reasoning | Status |
+| # | Recommendation / topic | Decision | Reasoning |
 |---|---|---|---|
-| Support multiple carts. | Modified | One default cart with `cartId = 1`. Events carry a `cartId` so multiple carts are easier to add later. | Implemented (`CartService.DEFAULT_CART_ID`) |
-| Delete by `productId`. | Rejected | I kept `DELETE /api/cart/items/{id}` using the generated cart item ID, which is the resource's own identifier. | Implemented |
-| For a nonexistent item, either 404 or an idempotent 204. | Modified | I chose **404**, so the client learns the item did not exist. | Implemented |
-| Re-adding a product with a different name or price: keep the stored values, or return 409. | Modified | I chose **409 Conflict**, rejecting the mismatch explicitly instead of hiding it. Prices are compared numerically (`compareTo`), so `9.5` and `9.50` do not conflict. | Implemented |
-| Flyway migrations, authentication, multiple carts, product catalog, payment processing. | Deferred | Outside the assessment scope; to be discussed as improvements. | Not implemented |
+| 1 | **File-based H2** instead of an external database server. *(My proposal; Claude Code agreed and noted that H2 defaults to in-memory unless a file URL is configured.)* | Accepted | Satisfies "persist the data" with no infrastructure. |
+| 2 | **No Docker, Kafka or RabbitMQ.** *(My proposal; Claude Code agreed for this scope.)* | Accepted | Easy to run locally. Broker-based delivery is documented as a future improvement. |
+| 3 | **Save each cart change and its event in the same transaction**, with a polling API for consumers. *(My proposal.)* | Modified | Claude Code called this a "transactional outbox". I describe it as a **durable transactional event feed**, because there is no relay or broker. |
+| 4 | **Serialize cart writes.** Auto-increment IDs are assigned at insert but become visible at commit, so concurrent writes could let a polling consumer skip an event, and quantity updates could be lost. Suggested a row lock or `@Version` with retry. | Modified | I accepted the problem and chose a single-instance Java lock around `TransactionTemplate`, covering commit and rollback. I know it does not scale across instances. |
+| 5 | A **UUID** per event for consumer deduplication. | Modified | The numeric event ID is unique and ordered, so it serves as both cursor and deduplication key. |
+| 6 | Event payload as a **JSON column**. | Rejected | Typed columns are easier to query and validate. |
+| 7 | **`newQuantity`, `unitPrice`, `schemaVersion`** in events. | Accepted | Consumers don't need to rebuild state, and the event format can change later. |
+| 8 | **Event pagination** (`afterId`, `limit` with default 100 and maximum 1000). | Accepted | Responses stay bounded. |
+| 9 | **Stub payment and analytics consumers** with an after-commit relay. | Deferred | Not required. The feed already supports independent consumers. |
+| 10 | **`ProblemDetail`** errors and DTO records. | Accepted | A standard error format, and entities stay out of the API. |
+| 11 | **Minimal optional frontend**, built last. | Accepted | Demonstrates the API without being a requirement. |
 
----
+**Business rules**
 
-## Implementation Decisions: Data Layer (stage 2, accepted)
-
-Claude Code implemented the data layer under my instructions and constraints: no Lombok, no extra dependencies, and no foreign keys from events to items. I reviewed the implementation and accepted it.
-
-| Decision | Reasoning |
+| Topic | Decision |
 |---|---|
-| **Package-by-feature organization** (`cart` for `CartItem` and its repository; `event` for `CartEvent`, `EventType` and its repository) | Related code stays together and each area can grow on its own. |
-| **`Math.addExact()`** in `CartItem.increaseQuantity()` | Integer overflow throws `ArithmeticException` and the quantity stays unchanged, instead of silently wrapping to a negative number. |
-| **`BigDecimal` with precision 19, scale 2** for item price and event unit price | Avoids floating-point rounding errors with money. A test confirms that `9.5` is stored and read back as `9.50`. |
-| **`occurredAt`** (column `occurred_at`) instead of `timestamp` | `timestamp` is an SQL keyword, and `occurredAt` describes the field more clearly. Type is `Instant`. |
-| **Automatic schema version** | The `CartEvent` constructor sets `schemaVersion` from `CURRENT_SCHEMA_VERSION` (1), so callers cannot forget or misstate it. |
-| **Event types stored as strings** | Uses `@Enumerated(EnumType.STRING)`. **Claude Code found and fixed an issue here:** in its first test run, the generated SQL showed Hibernate creating a native H2 `enum` column rather than a string column. Claude Code added `@JdbcTypeCode(SqlTypes.VARCHAR)` so the column is `varchar(32)`. Known limitation: Hibernate still adds a `CHECK` constraint listing the allowed values, and `ddl-auto=update` will not update it when new event types are added. That is one reason to adopt Flyway later. |
-| **Events kept independently of deleted cart items** | `itemId` and `productId` on `CartEvent` are plain columns, **not foreign keys**, so deleting a cart item does not affect its history. Tested at both the repository and the API level. |
-| **Unique constraint on `productId`** | The database enforces one cart line per product, in addition to the application logic. |
-| **Separate in-memory database for tests** | `src/test/resources/application.properties` replaces the main configuration on the test classpath. Every test, run from Maven or an IDE, uses in-memory H2 with `create-drop` and never touches the file database. |
-| **Repository integration tests** (`RepositoryTests`, `@DataJpaTest`) | Six tests: lookup by product ID with price scale, duplicate product ID rejected, overflow detection, `afterId` paging in ascending order with a limit, event type stored as a string, and events surviving item deletion. |
+| Multiple carts | **Modified:** one default cart, `cartId = 1`, recorded on events. |
+| Delete by product ID | **Rejected:** delete by generated item ID (`DELETE /api/cart/items/{id}`). |
+| Deleting a missing item | **404**, not an idempotent 204. |
+| Same product ID with a different name or price | **409 Conflict.** Prices are compared numerically. |
+| Product identity | **Product ID, not name.** Different products may share a name. A matching product ID with the same name and price increases the quantity. |
+| Deferred | Flyway, authentication, multiple carts, product catalog, payment processing. |
 
 ---
 
-## Implementation Decisions: Business Logic, API and Events (stage 3)
+## Implementation Decisions Proposed by Claude Code
 
-### Specified by me and implemented by Claude Code
+These are choices Claude Code made within my specifications. Data-layer choices were accepted when I accepted that stage. All later choices were explicitly reviewed and **accepted** by me.
 
-- `CartService` with constructor injection: list items, add a product, increase the quantity of an existing product, and remove a line by its generated item ID.
-- Endpoint contracts:
-  - `GET /api/cart/items` → 200, returning `[]` when the cart is empty.
-  - `POST /api/cart/items` → 201 when created, 200 when the quantity increased, 400 for an invalid request, 409 for a conflict.
-  - `DELETE /api/cart/items/{id}` → 204 on success, 404 if the item does not exist.
-  - `GET /api/events?afterId=0&limit=100` → 200, with a default limit of 100 and a maximum of 1000. A negative `afterId` or an invalid limit returns 400.
-- Request and response DTOs as Java records. Validation lengths match the database columns: product ID up to 100 characters, name up to 255. Quantity must be positive. Price must be nonnegative with at most 2 decimal places and fit `numeric(19,2)` (`@Digits(integer = 17, fraction = 2)`).
-- Event semantics:
-  - Additions: `quantityChange` is the quantity added and `newQuantity` is the resulting quantity.
-  - Removals: `quantityChange` is minus the removed quantity and `newQuantity` is 0. The item is read before it is deleted.
-  - `cartId` is always 1.
-- No events for reads or failed changes. Reading the event feed never deletes anything.
-- A `ReentrantLock` wrapped around `TransactionTemplate.execute(...)`. Every cart mutation uses this same lock. It is documented as single-instance only.
-
-Claude Code chose which test cases to write and wrote them; I specified only the behaviour to be tested.
-
-### Chosen by Claude Code within my specification
-
-I reviewed all nine choices and **accepted all nine**. Claude Code raised the first five for explicit confirmation in its implementation summary. I accepted the other four after reviewing them in this document.
-
-| Claude Code's choice | Reasoning | My decision |
+| Stage | Decision | Reasoning |
 |---|---|---|
-| **HTTP 422 Unprocessable Content** for quantity overflow | My spec said "an appropriate client error". 422 means the request was valid but cannot be applied to the current state, and keeps overflow distinct from 409 (product conflict) and 400 (invalid request). | **Accepted** |
-| **Names compared exactly** (case-sensitive) for the 409 check | Simplest predictable rule. "mug" and "Mug" count as a conflict. | **Accepted** |
-| **No `Location` header on 201** | There is no `GET /api/cart/items/{id}` endpoint for it to point to in the current API. It could be added together with such an endpoint. | **Accepted** (for the current API scope) |
-| **Price normalised to scale 2** before saving (`setScale(2, UNNECESSARY)`) | The POST response then shows `9.50`, matching what is stored and what later reads return. Validation guarantees no rounding is needed. | **Accepted** |
-| **The `event` package does not depend on the `cart` package.** `EventPublisher.publish(...)` takes plain values rather than a `CartItem`. | Avoids a circular dependency between packages: `CartService` builds the event data. | **Accepted** |
-| **`EventPublisher.publish` uses `@Transactional(propagation = MANDATORY)`** | Publishing fails immediately if it is ever called outside a transaction, so code can't accidentally save an event without its cart change. | **Accepted** |
-| **Field-level validation messages**: 400 responses include an `errors` object such as `{"quantity": "must be greater than 0"}` | Clients can see which field failed, beyond the generic message. | **Accepted** |
-| **Reads do not take the write lock** | With writes serialized, event IDs are committed in order, so readers cannot skip an event without locking. | **Accepted** |
-| **Centralized error handler in a shared `common` package** (`ApiExceptionHandler`) | It handles errors from both features. Cart business errors are grouped in `cart.CartExceptions`. | **Accepted** |
+| Data | Package-by-feature (`cart`, `event`, later `common`) | Related code stays together. |
+| Data | `Math.addExact()` for quantity increases | Overflow raises an error instead of wrapping to a negative number. |
+| Data | `BigDecimal` with precision 19, scale 2 | Exact money values. |
+| Data | `occurredAt` instead of `timestamp` | `timestamp` is an SQL keyword. |
+| Data | `schemaVersion` set automatically by the `CartEvent` constructor | Callers cannot forget it. |
+| Data | No foreign key from events to items | Event history survives item deletion. |
+| Data | Separate in-memory H2 database for tests | Tests never touch `./data`. |
+| API | **422** for quantity overflow | Separate from 400 (invalid input) and 409 (conflicting details). |
+| API | Case-sensitive name comparison | A simple, predictable rule. |
+| API | No `Location` header on 201 | There is no per-item GET endpoint in the current scope. |
+| API | Price normalised to scale 2 before saving | The POST response matches what is stored. |
+| API | `EventPublisher` takes plain values, not `CartItem` | No circular dependency between packages. |
+| API | `EventPublisher` uses `Propagation.MANDATORY` | An event cannot be written outside the cart transaction. |
+| API | Field-level validation messages in 400 responses | Clients see which field failed. |
+| API | Reads don't take the write lock | Serialized writes already keep event IDs in commit order. |
+| API | Central `ApiExceptionHandler` in `common` | It handles errors from both features. |
+| Frontend | Incremental event loading by cursor (`afterId`) until a short page | Never stops at 100 events, and reads the feed like a downstream consumer. |
+| Frontend | Display totals in integer cents (`BigInt`) | No floating-point rounding errors. Display only, not business logic. |
+| Frontend | CAD formatting from exact decimal strings | Consistent formatting without rounding errors. |
+| Frontend | Status banner plus per-field error messages, using backend `ProblemDetail` text | Backend messages are shown as returned. |
+| Frontend | Refresh the cart after a 404 on remove | The page shows the actual current state. |
+| Frontend | Basic HTML validation; backend validation still applies | Catches obvious mistakes early. |
+| Frontend | No automatic polling; refresh on load, after changes, and on demand | Keeps the demonstration simple. |
+| Frontend | Responsive layout without a CSS framework | No dependencies. |
 
-### Debugging and verification findings during this stage
+## Debugging Findings
 
-Claude Code identified and handled all of the following.
+All of these were found and handled by Claude Code.
 
-| Finding | What happened / action |
-|---|---|
-| **Spring Boot 4 API differences** | Before writing tests, Claude Code checked the Boot 4.2 jars instead of assuming Boot 3 APIs. `@AutoConfigureMockMvc` moved to `org.springframework.boot.webmvc.test.autoconfigure`. `HttpStatus.UNPROCESSABLE_CONTENT` is the Spring 7 name. Jackson 3 (`tools.jackson`) is on the classpath. `@MockitoBean` replaces `@MockBean`. The code compiled on the first build. |
-| **Query parameter validation pitfall** | The `@Min`/`@Max` constraints on query parameters rely on Spring's built-in method validation, which returns 400 ProblemDetail responses. Claude Code deliberately left out `@Validated` on the controller, because it would make the same failures return 500 instead. Tests confirm 400 responses. |
-| **Unordered test assertions** | While writing tests, Claude Code noticed that `findAll()` gives no ordering guarantee, so tests that check "the second event" sort by ID. |
-| **Checked that the concurrency test works** | Claude Code temporarily disabled the lock and ran the concurrency test alone. It **failed** with unique-constraint violations from concurrent first inserts. Claude Code then restored the original code, and with the lock in place the test passes. |
-| **Event ID gaps** | IDs are increasing but may skip numbers, because a rolled-back insert still uses up an identity value. Consumers must not expect consecutive IDs. Documented in `EventController`. |
+| Stage | Finding | Action |
+|---|---|---|
+| Data | Hibernate created a **native H2 `enum` column** for `event_type` (seen in the generated SQL during the first test run). | Added `@JdbcTypeCode(SqlTypes.VARCHAR)` so it is a `varchar(32)`. A remaining `CHECK` constraint is a reason to adopt Flyway later. |
+| API | **Spring Boot 4 API changes** (moved `@AutoConfigureMockMvc`, `HttpStatus.UNPROCESSABLE_CONTENT`, Jackson 3, `@MockitoBean`). | Checked the actual Boot 4.2 jars before writing tests, so the code compiled on the first build. |
+| API | `@Validated` on the controller would turn query parameter validation failures into 500 errors. | Relied on Spring's built-in method validation instead, so they return 400. |
+| API | `findAll()` has no ordering guarantee. | Tests sort events by ID. |
+| API | Does the concurrency test actually exercise the lock? | Temporarily removed the lock: the test **failed** with unique-constraint violations. The code was restored. |
+| Frontend | **`form.name` bug:** in JavaScript, `form.name` returns the form's own `name` attribute, not the input called "name". | Found while reviewing the code before testing. Changed to read all inputs by ID. |
+| Docs | The README's 409 example showed a `"type"` field that the API does not return. | Found by running every README curl example against the application. Corrected. |
 
 ---
 
 ## Verification
 
-### Performed by Claude Code
-
-Results from `./mvnw test` as run by Claude Code after stage 3:
+### Performed independently by me
 
 | Check | Result |
 |---|---|
-| Automated tests | **44 tests run, 0 failures, 0 errors, 0 skipped.** Build exit code 0. |
-| — `CartApiIntegrationTests` (33) | API contracts for list, add (201/200), conflicting name or price (409), overflow (422), 12 invalid request bodies (400), length limits, delete (204/404), event contents for add and remove, event feed paging, the default limit of 100, the maximum of 1000, invalid feed parameters (400), and events kept after reads and after item deletion. |
-| — `CartTransactionTests` (3) | With event publishing made to fail, a new item, a quantity increase and a removal are each **rolled back**. |
-| — `CartConcurrencyTests` (1) | 8 threads × 25 concurrent adds of the same product produce quantity 200, exactly one cart line, and 200 events whose `newQuantity` is 1…200 in ID order (no lost updates or reordering). |
-| — `RepositoryTests` (6) and context test (1) | Unchanged from stage 2, still passing. |
-| Data surviving an application restart (manual run) | Claude Code started the packaged app against a scratch file database (not the project's `./data`), added an item, stopped and restarted the app, and the item and its event were still returned. In the same run it also saw a 409 ProblemDetail for a conflicting name, a 204 delete, and a 400 for `limit=5000`. |
+| `./mvnw test`, approximately 11:13 AM on 2026-12-14 (after stage 3) | 44 tests passed, 0 failures, 0 errors |
+| Postman: list an empty cart | Confirmed |
+| Postman: add a new item | Confirmed, 201 Created |
+| Postman: increase the quantity of an existing product | Confirmed |
+| Postman: retrieve the corresponding `ITEM_ADDED` events | Confirmed |
+| Postman: remove an item | Confirmed, 204 No Content |
+| Postman: cart empty after removal | Confirmed |
+| Browser: opened the dashboard and added products | Displayed quantities and cart totals confirmed correct |
 
-### Performed by me
+I have not personally repeated the other checks below, such as the 409/422/404 responses, restart persistence, concurrency, and event pagination beyond 100.
 
-| Check | Status |
+### Performed by Claude Code
+
+| Check | Result |
 |---|---|
-| Review of the implementation summaries and of this document | Done. All implementation decisions accepted (see above). |
-| Running the test suite myself | **Pending** |
-| Running the application and exercising the API myself (including persistence across restarts) | **Pending** |
-
-The frontend is not yet implemented.
+| Automated tests | 44 tests: 6 repository, 33 API integration, 3 transaction rollback, 1 concurrency, 1 context. See the README for coverage. |
+| `./mvnw clean verify` (final review) | **44 tests run, 0 failures, 0 errors, 0 skipped. BUILD SUCCESS.** |
+| Concurrency test validity | Fails without the lock, passes with it. |
+| Persistence across restart | Packaged app run against a scratch database: data and events were still present after a restart. |
+| Frontend served by Spring Boot | `/`, `/styles.css` and `/app.js` return 200 with correct content types. |
+| Scripted frontend checks | Real `app.js` run in Node with a fake page, against the running API: **18/18 passed**. Covered empty states, add and increase, 400/404/409/422 messages, removal, and pagination across 108 events with no duplicates, displayed newest first. Layout and styling were not checked by Claude Code. |
+| README examples | Every curl example run against the application, and the responses matched the README. |
 
 ---
 
 ## Reflection
 
-*To be completed after the assessment.*
+Based on the decisions and findings recorded above:
 
-- What worked well with AI assistance:
-- Where AI output needed correction or closer review:
-- What I would do differently:
+- **What worked well:** Asking for a critical review before any code was written found a correctness issue my original proposal did not address: commit order versus event ID order in the polling feed. Building in small stages with precise specifications kept every change reviewable and stopped the AI from building beyond scope.
+- **Where AI output needed correction or closer review:**
+  - Some recommendations didn't fit the scope (UUIDs, JSON payloads, the "outbox" label, row-level locking), so I modified or rejected them.
+  - Claude Code's own checks caught several issues before they reached me: the Hibernate enum mapping, the `form.name` bug, and an inaccurate README example.
+  - Keeping verification honest also took deliberate effort. Earlier drafts of this document described checks only Claude Code had run as if I had run them, and I corrected that.
+- **What I would do differently:**
+  - Introduce Flyway from the start, since `ddl-auto` already caused a limitation (the enum `CHECK` constraint).
+  - Agree on the documentation structure earlier, to avoid repeated revisions of this file.
