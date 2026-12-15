@@ -14,6 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * HTTP layer for the cart: maps URLs to {@link CartService} calls and chooses the status codes.
+ * Request bodies are validated ({@code @Valid}) before they reach the service. No business rules live here.
+ */
 @RestController
 @RequestMapping("/api/cart/items")
 public class CartController {
@@ -24,12 +28,16 @@ public class CartController {
         this.cartService = cartService;
     }
 
+    // GET /api/cart/items → 200 with all items ([] when empty)
     @GetMapping
     public List<CartItemResponse> listItems() {
         return cartService.listItems();
     }
 
-    /** 201 when a new cart line is created, 200 when an existing line's quantity is increased. */
+    /**
+     * POST /api/cart/items → 201 when a new cart line is created, 200 when an existing line's quantity is
+     * increased. @Valid failure → 400 before the service is called.
+     */
     @PostMapping
     public ResponseEntity<CartItemResponse> addItem(@Valid @RequestBody AddItemRequest request) {
         CartService.AddResult result = cartService.addItem(request);
@@ -37,6 +45,7 @@ public class CartController {
         return ResponseEntity.status(status).body(result.item());
     }
 
+    // DELETE /api/cart/items/{id} → 204, or 404 if no such item (thrown by the service)
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeItem(@PathVariable long id) {

@@ -84,12 +84,14 @@ function el(tag, { className, text, title } = {}, children = []) {
   return node;
 }
 
+// A single full-width table row for empty / loading / error messages
 function placeholderRow(columns, message, isError = false) {
   const td = el('td', { className: isError ? 'placeholder error' : 'placeholder', text: message });
   td.colSpan = columns;
   return el('tr', {}, [td]);
 }
 
+// Draws the cart table, total and summary cards from state.items
 function renderCart() {
   const body = $('cart-body');
   body.replaceChildren();
@@ -121,6 +123,7 @@ function renderCart() {
   $('stat-value').textContent = formatCents(totalCents);
 }
 
+// Draws the event table, newest first, green for ITEM_ADDED and red for ITEM_REMOVED
 function renderEvents() {
   const body = $('events-body');
   body.replaceChildren();
@@ -149,6 +152,7 @@ function renderEvents() {
   }
 }
 
+// Shows the success/error banner (optionally with a bullet list of field errors)
 function showStatus(type, message, details = []) {
   const status = $('status');
   status.className = `status status-${type}`;
@@ -159,10 +163,12 @@ function showStatus(type, message, details = []) {
   status.hidden = false;
 }
 
+// Hides the banner
 function clearStatus() {
   $('status').hidden = true;
 }
 
+// Puts backend validation messages under the matching form inputs
 function showFieldErrors(fieldErrors) {
   document.querySelectorAll('[data-error-for]').forEach((node) => {
     const field = node.dataset.errorFor;
@@ -174,6 +180,7 @@ function showFieldErrors(fieldErrors) {
 
 // ---------- Loading data ----------
 
+// GET /api/cart/items → replace state.items → render
 async function loadCart() {
   try {
     state.items = await request(API.items);
@@ -210,6 +217,7 @@ async function loadNewEvents() {
   }
 }
 
+// Reloads cart and new events in parallel; returns false if either failed
 async function refreshAll() {
   const results = await Promise.allSettled([loadCart(), loadNewEvents()]);
   const failed = results.find((result) => result.status === 'rejected');
@@ -222,6 +230,7 @@ async function refreshAll() {
 
 // ---------- Actions ----------
 
+// Form submit → POST; button disabled while sending; reload from backend on success
 async function addItem(event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -261,6 +270,7 @@ async function addItem(event) {
   }
 }
 
+// DELETE by item id; reload on success; on 404 reload too (item already gone)
 async function removeItem(item, button) {
   button.disabled = true;
   clearStatus();
@@ -279,6 +289,7 @@ async function removeItem(item, button) {
   }
 }
 
+// Adds a short prefix explaining the status code to the backend message
 function describeError(error) {
   switch (error.status) {
     case 400: return `Invalid request: ${error.message}`;
@@ -289,6 +300,7 @@ function describeError(error) {
   }
 }
 
+// Refresh button handler
 async function manualRefresh() {
   const button = $('refresh-button');
   button.disabled = true;

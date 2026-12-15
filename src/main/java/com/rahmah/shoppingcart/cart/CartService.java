@@ -37,18 +37,24 @@ public class CartService {
     private final TransactionTemplate transactionTemplate;
     private final ReentrantLock writeLock = new ReentrantLock();
 
+    // Constructor injection: Spring passes in the repository, publisher and transaction manager
     public CartService(CartItemRepository items, EventPublisher events, PlatformTransactionManager transactionManager) {
         this.items = items;
         this.events = events;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
+    // Read only: no lock and no event; entities mapped to DTOs
     @Transactional(readOnly = true)
     public List<CartItemResponse> listItems() {
         return items.findAll().stream().map(CartItemResponse::from).toList();
     }
 
-    /** Adds a product, or increases its quantity if it is already in the cart. */
+    /**
+     * Adds a product, or increases its quantity if it is already in the cart.
+     * New product → insert (201). Same ID, name and price → add quantity (200).
+     * Different name or price → 409. Overflow → 422. Then writes ITEM_ADDED in the same transaction.
+     */
     public AddResult addItem(AddItemRequest request) {
         // Normalise to the column scale so the response matches what is stored (validation guarantees <= 2 decimals).
         BigDecimal price = request.price().setScale(2, RoundingMode.UNNECESSARY);
@@ -80,7 +86,10 @@ public class CartService {
         });
     }
 
-    /** Removes the whole cart line with the given generated item ID. */
+    /**
+     * Removes the whole cart line with the given generated item ID.
+     * Missing → 404. Otherwise writes ITEM_REMOVED (−quantity, newQuantity 0), then deletes, in one transaction.
+     */
     public void removeItem(long id) {
         inWriteTransaction(() -> {
             CartItem item = items.findById(id).orElseThrow(() -> new ItemNotFoundException(id));
@@ -96,6 +105,7 @@ public class CartService {
      * Runs {@code work} in a new transaction while holding the write lock. The lock is released only
      * after {@link TransactionTemplate#execute} returns, i.e. after commit or rollback. Any exception
      * thrown by {@code work} rolls the transaction back, so no event is stored for a failed change.
+     * Why not @Transactional? Its commit happens after the method returns, i.e. after the lock is released.
      */
     private <T> T inWriteTransaction(Supplier<T> work) {
         writeLock.lock();
@@ -106,6 +116,7 @@ public class CartService {
         }
     }
 
+    // Tells the controller whether to answer 201 (created) or 200 (quantity increased)
     public record AddResult(CartItemResponse item, boolean created) {
     }
 }

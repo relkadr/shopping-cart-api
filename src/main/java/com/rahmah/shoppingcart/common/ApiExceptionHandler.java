@@ -25,22 +25,25 @@ import java.util.TreeMap;
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
+    // Deleting an item that doesn't exist → 404
     @ExceptionHandler(ItemNotFoundException.class)
     ProblemDetail handleNotFound(ItemNotFoundException e) {
         return problem(HttpStatus.NOT_FOUND, "Cart item not found", e.getMessage());
     }
 
+    // Same product ID, different name or price → 409
     @ExceptionHandler(ProductConflictException.class)
     ProblemDetail handleConflict(ProductConflictException e) {
         return problem(HttpStatus.CONFLICT, "Conflicting product details", e.getMessage());
     }
 
+    // Quantity would exceed Integer.MAX_VALUE → 422
     @ExceptionHandler(QuantityOverflowException.class)
     ProblemDetail handleOverflow(QuantityOverflowException e) {
         return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Quantity limit exceeded", e.getMessage());
     }
 
-    /** Adds per-field messages to request body validation errors. */
+    /** Invalid request body → 400, with per-field messages in "errors" (e.g. {"quantity": "must be greater than 0"}). */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
@@ -53,6 +56,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, body, headers, status, request);
     }
 
+    // Builds the RFC 9457 error body: status, title, detail
     private static ProblemDetail problem(HttpStatus status, String title, String detail) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(title);

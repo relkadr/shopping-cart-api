@@ -27,6 +27,8 @@ public class EventController {
         this.repository = repository;
     }
 
+    // GET /api/events?afterId=0&limit=100 → events with id > afterId, oldest first, at most limit.
+    // Negative afterId or limit outside 1–1000 → 400. Read-only: nothing is deleted.
     @GetMapping
     public List<CartEventResponse> listEvents(
             @RequestParam(defaultValue = "0") @Min(0) long afterId,

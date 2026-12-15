@@ -22,6 +22,7 @@ public class EventPublisher {
         this.repository = repository;
     }
 
+    // Inserts one event row inside the caller's transaction; throws if no transaction is active
     @Transactional(propagation = Propagation.MANDATORY)
     public CartEvent publish(EventType type, long cartId, long itemId, String productId,
                              int quantityChange, int newQuantity, BigDecimal unitPrice) {
