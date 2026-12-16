@@ -1,6 +1,6 @@
 # AI Usage
 
-This document records how I used AI tools for the Trackunit 90-minute technical assessment: a Java shopping cart API that emits events for downstream services. It covers what the tools recommended, what I accepted, modified, rejected or deferred, and why. It distinguishes the work Claude Code performed from the work I performed and verified myself.
+This document records how I used AI tools for the 90-minute technical assessment: a Java shopping cart API that emits events for downstream services. It covers what the tools recommended, what I accepted, modified, rejected or deferred, and why. It distinguishes the work Claude Code performed from the work I performed and verified myself.
 
 See [README.md](README.md) for the design itself.
 
